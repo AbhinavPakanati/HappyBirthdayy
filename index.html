@@ -6,7 +6,7 @@
 <title>A letter, written for you 🤍</title>
 <style>
   html, body { margin: 0; min-height: 100%; background: #050307; color: #f6e6ee; font-family: system-ui, sans-serif; }
-  #stage { display: block; margin: 0 auto; cursor: crosshair; }
+  #stage { display: block; margin: 0 auto; max-width: calc(100vw - 16px); height: auto; cursor: crosshair; }
   #ui { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; z-index: 2; }
   button, label.btn { background: #24121d; color: #ffd6ea; border: 1px solid #6b3657; border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
   #hint { position: fixed; left: 0; right: 0; top: 45%; text-align: center; opacity: .7; pointer-events: none; }
@@ -18,7 +18,7 @@
   <label class="btn">📷 Choose a photo<input id="file" type="file" accept="image/*" hidden></label>
   <button id="save">Save PNG</button>
 </div>
-<div id="hint">Writing a little love, just for you…</div>
+<div id="hint">A little love, written just for you…</div>
 <canvas id="stage"></canvas>
 <div id="credit">made by @arpita_techai</div>
 <script>
@@ -38,12 +38,17 @@ const src = document.createElement('canvas'), sx = src.getContext('2d', { willRe
 let words = [], pixels = null, W = 0, H = 0, mouse = { x: -999, y: -999 };
 
 function layout(img) {
-  // fit the photo to the window height
-  const scale = Math.min(1, 900 / img.height, (window.innerWidth - 16) / img.width);
-  W = Math.max(1, Math.round(img.width * scale));
-  H = Math.max(1, Math.round(img.height * scale));
+  // Crop in toward the face and upper body so the portrait is easier to recognise.
+  const crop = { x: img.width * 0.077, y: img.height * 0.135,
+                 w: img.width * 0.845, h: img.height * 0.74 };
+  const maxH = Math.min(window.innerHeight - 24, 900);
+  const maxW = Math.max(280, window.innerWidth - 24);
+  const scale = Math.min(maxH / crop.h, maxW / crop.w);
+  W = Math.round(crop.w * scale);
+  H = Math.round(crop.h * scale);
   cv.width = W; cv.height = H; src.width = W; src.height = H;
-  sx.drawImage(img, 0, 0, W, H); pixels = sx.getImageData(0, 0, W, H).data;
+  sx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+  pixels = sx.getImageData(0, 0, W, H).data;
   ctx.font = `600 ${FONT_PX}px serif`; ctx.textBaseline = 'middle';
   // fill the canvas with rows of words
   words = [];
@@ -64,11 +69,18 @@ function layout(img) {
 
 function draw(t) {
   ctx.fillStyle = '#050307'; ctx.fillRect(0, 0, W, H);
+  // A faint photo layer keeps facial features recognisable beneath the love words.
+  if (pixels) {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.drawImage(src, 0, 0, W, H);
+    ctx.restore();
+  }
   ctx.font = `600 ${FONT_PX}px serif`;
   for (const wd of words) {
     const dx = wd.x + wd.w / 2 - mouse.x, dy = wd.y - mouse.y;
     const near = Math.exp(-(dx * dx + dy * dy) / (HOVER * HOVER));      // 1 under the mouse, 0 far away
-    const grey = Math.round(255 * Math.pow(wd.lum, 1.2));
+    const grey = Math.round(255 * Math.pow(wd.lum, 0.78));
     const r = Math.round(grey + (wd.r - grey) * near), g = Math.round(grey + (wd.g - grey) * near), b = Math.round(grey + (wd.b - grey) * near);
     const lift = near * 6 * Math.sin(t / 400 + wd.seed);                   // the floating
     ctx.fillStyle = `rgb(${r},${g},${b})`;
@@ -84,12 +96,12 @@ document.getElementById('file').onchange = (e) => {
 cv.addEventListener('mousemove', (e) => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
 cv.addEventListener('mouseleave', () => { mouse.x = mouse.y = -999; });
 document.getElementById('save').onclick = () => { const a = document.createElement('a'); a.download = 'love-letter-portrait.png'; a.href = cv.toDataURL(); a.click(); };
-// Load the chosen portrait automatically when the website opens.
+// Automatically load the included photo when the page opens.
 const portrait = new Image();
 portrait.onload = () => layout(portrait);
 portrait.onerror = () => {
   document.getElementById('hint').textContent =
-    'Could not load portrait.webp. Make sure the photo is beside index.html.';
+    'Could not load portrait.webp. Keep it beside index.html.';
 };
 portrait.src = './portrait.webp';
 
@@ -97,5 +109,3 @@ requestAnimationFrame(draw);
 </script>
 </body>
 </html>
-
-
