@@ -8,16 +8,16 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: #08050a; color: #fff0f6; font-family: Georgia, serif; }
   body { min-height: 100svh; overflow-x: hidden; }
-  #scene { position: relative; min-height: 100svh; display: grid; place-items: center; isolation: isolate; padding: 62px 16px 52px; }
+  #scene { position: relative; min-height: 100svh; display: grid; place-items: center; isolation: isolate; padding: 64px 16px; }
   #words { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
   #photo-wrap {
     position: relative; z-index: 2; display: grid; place-items: center;
-    max-width: min(72vw, 560px); max-height: 78svh;
+    max-width: min(72vw, 560px);
     opacity: 0; transform: scale(.88);
     animation: photo-arrive 1.15s cubic-bezier(.2,.8,.2,1) .12s forwards;
   }
   #portrait {
-    display: block; max-width: 100%; max-height: 78svh; width: auto; height: auto;
+    display: block; max-width: 100%; max-height: calc(100svh - 128px); width: auto; height: auto;
     object-fit: contain; border-radius: 14px;
     box-shadow: 0 0 0 1px rgba(255,220,235,.28), 0 20px 90px rgba(255,90,155,.22), 0 0 45px rgba(255,190,220,.12);
   }
@@ -30,16 +30,15 @@
   #caption { position: fixed; z-index: 4; bottom: 17px; left: 12px; right: 12px; text-align: center; font-size: clamp(12px, 1.8vw, 16px); color: #f7dce8; opacity: 0; animation: fade-in .8s ease 1.5s forwards; text-shadow: 0 2px 12px #000; }
   #controls { position: fixed; z-index: 5; top: 12px; right: 12px; display: flex; gap: 7px; }
   button, label.btn { border: 1px solid rgba(255,190,220,.45); border-radius: 999px; padding: 8px 12px; background: rgba(30,12,24,.78); color: #ffe5f0; font: 12px system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); }
-  #hint { position: fixed; z-index: 6; bottom: 45px; left: 0; right: 0; text-align: center; color: #f8cadd; font: 12px system-ui, sans-serif; pointer-events: none; }
   @keyframes photo-arrive { to { opacity: 1; transform: scale(1); } }
   @keyframes fade-in { to { opacity: 1; } }
-  @media (max-width: 600px) {
-    #scene { padding: 70px 10px 65px; }
-    #photo-wrap { max-width: 84vw; max-height: 70svh; }
-    #portrait { max-height: 70svh; border-radius: 11px; }
-    #controls { top: auto; bottom: 48px; right: 10px; }
-    #caption { bottom: 13px; }
-    #hint { bottom: 78px; }
+  @media (max-width: 900px) {
+    #scene { padding: 82px 0 112px; }
+    #photo-wrap { max-width: 74vw; }
+    #portrait { max-height: calc(100svh - 194px); border-radius: 11px; }
+    #topline { padding: 0 16px; }
+    #controls { top: auto; bottom: 52px; left: 0; right: 0; justify-content: center; }
+    #caption { bottom: 14px; }
   }
 </style>
 </head>
@@ -54,14 +53,13 @@
   <div id="photo-wrap"><img id="portrait" src="./portrait.webp" alt="Love letter portrait"></div>
 </main>
 <div id="caption">A thousand words around you. Not one of them says enough. ♡</div>
-<div id="hint">The photo appears first; the love words gather around it.</div>
 <script>
 const WORDS = ['I love you', 'मैं तुमसे प्यार करती हूँ', 'আমি তোমাকে ভালোবাসি', 'Je t’aime', 'Te amo', 'Ti amo',
                'Ich liebe dich', '사랑해', '愛してる', 'Seni seviyorum', 'Eu te amo', 'Я тебя люблю'];
 const canvas = document.getElementById('words');
 const ctx = canvas.getContext('2d');
 const photo = document.getElementById('portrait');
-let particles = [], width = 0, height = 0, start = performance.now();
+let particles = [], width = 0, height = 0, fontSize = 12, start = performance.now();
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -71,25 +69,44 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   makeWords();
 }
-function photoRect() {
-  const r = photo.getBoundingClientRect();
-  return {left:r.left-18, right:r.right+18, top:r.top-18, bottom:r.bottom+18};
+// Areas that must stay free of words: the photo, the title, the caption and the buttons.
+function blockedAreas() {
+  const wrap = document.getElementById('photo-wrap');
+  // offset* values ignore the zoom-in animation, so this is the photo's final size.
+  const scene = document.getElementById('scene').getBoundingClientRect();
+  const areas = [{left: scene.left + wrap.offsetLeft - 16, right: scene.left + wrap.offsetLeft + wrap.offsetWidth + 16,
+                  top: scene.top + wrap.offsetTop - 16, bottom: scene.top + wrap.offsetTop + wrap.offsetHeight + 16}];
+  for (const id of ['topline', 'caption', 'controls']) {
+    const el = document.getElementById(id);
+    const range = document.createRange(); range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    areas.push({left:r.left-8, right:r.right+8, top:r.top-6, bottom:r.bottom+6});
+  }
+  return areas;
 }
+const font = () => `600 ${fontSize}px Georgia, serif`;
 function makeWords() {
   particles = [];
-  ctx.font = '600 12px Georgia, serif';
-  const rect = photoRect();
-  // Scatter short love phrases around the outside of the photo, never over her face or body.
-  for (let y = 8; y < height - 8; y += 19) {
-    let x = 8 + Math.random() * 20;
-    while (x < width - 8) {
-      const word = WORDS[Math.floor(Math.random() * WORDS.length)];
-      const w = ctx.measureText(word).width;
-      const cx = x + w / 2;
-      if (!(cx > rect.left && cx < rect.right && y > rect.top && y < rect.bottom)) {
+  fontSize = width < 900 ? 10 : 12;
+  ctx.font = font();
+  const areas = blockedAreas();
+  const sizes = WORDS.map(word => ({word, w: ctx.measureText(word).width}));
+  for (let y = fontSize + 2; y < height - 2; y += fontSize + 7) {
+    // Stretches of this row that are free, so no word is ever cut off by the photo.
+    let free = [[3, width - 3]];
+    for (const a of areas) {
+      if (y + 6 < a.top || y - fontSize - 4 > a.bottom) continue;
+      free = free.flatMap(([l, r]) => [[l, Math.min(r, a.left)], [Math.max(l, a.right), r]]).filter(([l, r]) => r > l);
+    }
+    for (const [left, right] of free) {
+      let x = left + Math.random() * 6;
+      while (true) {
+        const fits = sizes.filter(s => x + s.w <= right);
+        if (!fits.length) break;
+        const {word, w} = fits[Math.floor(Math.random() * fits.length)];
         particles.push({word, x, y, w, phase:Math.random()*Math.PI*2, speed:.35+Math.random()*.65, alpha:.35+Math.random()*.55});
+        x += w + 8 + Math.random() * 10;
       }
-      x += w + 10 + Math.random()*18;
     }
   }
 }
@@ -102,7 +119,7 @@ function draw(now) {
     const float = Math.sin(now/1300*p.speed + p.phase)*2.2;
     ctx.globalAlpha = reveal * p.alpha;
     ctx.fillStyle = '#ffe0ed';
-    ctx.font = '600 12px Georgia, serif';
+    ctx.font = font();
     ctx.shadowColor = 'rgba(255,130,185,.5)';
     ctx.shadowBlur = 5;
     ctx.fillText(p.word, p.x, p.y + float);
@@ -129,10 +146,17 @@ document.getElementById('save').addEventListener('click', () => {
   const r = photo.getBoundingClientRect();
   // Export the fully visible photo as the focal point.
   o.drawImage(photo, r.left, r.top, r.width, r.height);
-  o.fillStyle = '#ffe0ed'; o.font = '600 12px Georgia, serif';
-  for (const p of particles) o.fillText(p.word,p.x,p.y);
+  o.fillStyle = '#ffe0ed'; o.font = font();
+  for (const p of particles) { o.globalAlpha = p.alpha; o.fillText(p.word,p.x,p.y); }
+  o.globalAlpha = 1; o.textAlign = 'center'; o.textBaseline = 'middle';
+  for (const id of ['topline', 'caption']) {
+    const el = document.getElementById(id), box = el.getBoundingClientRect(), css = getComputedStyle(el);
+    o.font = `${css.fontSize} Georgia, serif`; o.fillStyle = css.color;
+    o.fillText(el.textContent, width / 2, box.top + box.height / 2, width - 16);
+  }
   const a = document.createElement('a'); a.download='love-letter-portrait.png'; a.href=out.toDataURL('image/png'); a.click();
 });
+if (photo.complete && photo.naturalWidth) resize();
 requestAnimationFrame(draw);
 </script>
 </body>
