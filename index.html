@@ -72,7 +72,7 @@ function draw(t) {
   // A faint photo layer keeps facial features recognisable beneath the love words.
   if (pixels) {
     ctx.save();
-    ctx.globalAlpha = 0.22;
+    ctx.globalAlpha = 0.72;
     ctx.drawImage(src, 0, 0, W, H);
     ctx.restore();
   }
@@ -80,10 +80,10 @@ function draw(t) {
   for (const wd of words) {
     const dx = wd.x + wd.w / 2 - mouse.x, dy = wd.y - mouse.y;
     const near = Math.exp(-(dx * dx + dy * dy) / (HOVER * HOVER));      // 1 under the mouse, 0 far away
-    const grey = Math.round(255 * Math.pow(wd.lum, 0.78));
+    const grey = Math.round(105 + 150 * Math.pow(wd.lum, 0.72));
     const r = Math.round(grey + (wd.r - grey) * near), g = Math.round(grey + (wd.g - grey) * near), b = Math.round(grey + (wd.b - grey) * near);
     const lift = near * 6 * Math.sin(t / 400 + wd.seed);                   // the floating
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
     ctx.fillText(wd.text, wd.x, wd.y - lift);
   }
   requestAnimationFrame(draw);
@@ -95,6 +95,12 @@ document.getElementById('file').onchange = (e) => {
 };
 cv.addEventListener('mousemove', (e) => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
 cv.addEventListener('mouseleave', () => { mouse.x = mouse.y = -999; });
+cv.addEventListener('touchmove', (e) => {
+  const touch = e.touches[0], r = cv.getBoundingClientRect();
+  mouse.x = touch.clientX - r.left; mouse.y = touch.clientY - r.top;
+}, { passive: true });
+cv.addEventListener('touchend', () => { mouse.x = mouse.y = -999; });
+
 document.getElementById('save').onclick = () => { const a = document.createElement('a'); a.download = 'love-letter-portrait.png'; a.href = cv.toDataURL(); a.click(); };
 // Automatically load the included photo when the page opens.
 const portrait = new Image();
