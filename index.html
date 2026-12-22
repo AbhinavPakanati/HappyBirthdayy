@@ -1,116 +1,138 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>A letter, written for you 🤍</title>
 <style>
-  html, body { margin: 0; min-height: 100%; background: #050307; color: #f6e6ee; font-family: system-ui, sans-serif; }
-  #stage { display: block; margin: 0 auto; max-width: calc(100vw - 16px); height: auto; cursor: crosshair; }
-  #ui { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; z-index: 2; }
-  button, label.btn { background: #24121d; color: #ffd6ea; border: 1px solid #6b3657; border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
-  #hint { position: fixed; left: 0; right: 0; top: 45%; text-align: center; opacity: .7; pointer-events: none; }
-  #credit { position: fixed; right: 12px; bottom: 10px; font-size: 12px; opacity: .55; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #08050a; color: #fff0f6; font-family: Georgia, serif; }
+  body { min-height: 100svh; overflow-x: hidden; }
+  #scene { position: relative; min-height: 100svh; display: grid; place-items: center; isolation: isolate; padding: 62px 16px 52px; }
+  #words { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  #photo-wrap {
+    position: relative; z-index: 2; display: grid; place-items: center;
+    max-width: min(72vw, 560px); max-height: 78svh;
+    opacity: 0; transform: scale(.88);
+    animation: photo-arrive 1.15s cubic-bezier(.2,.8,.2,1) .12s forwards;
+  }
+  #portrait {
+    display: block; max-width: 100%; max-height: 78svh; width: auto; height: auto;
+    object-fit: contain; border-radius: 14px;
+    box-shadow: 0 0 0 1px rgba(255,220,235,.28), 0 20px 90px rgba(255,90,155,.22), 0 0 45px rgba(255,190,220,.12);
+  }
+  #photo-wrap::before {
+    content: ""; position: absolute; inset: -9px; border-radius: 19px; z-index: -1;
+    background: linear-gradient(135deg, rgba(255,205,230,.65), rgba(160,80,130,.08), rgba(255,205,230,.38));
+    filter: blur(13px); opacity: .65;
+  }
+  #topline { position: fixed; z-index: 4; top: 17px; left: 0; right: 0; text-align: center; font-size: clamp(13px, 2vw, 17px); letter-spacing: .04em; color: #f6cadd; opacity: 0; animation: fade-in .8s ease 1s forwards; text-shadow: 0 2px 15px #000; }
+  #caption { position: fixed; z-index: 4; bottom: 17px; left: 12px; right: 12px; text-align: center; font-size: clamp(12px, 1.8vw, 16px); color: #f7dce8; opacity: 0; animation: fade-in .8s ease 1.5s forwards; text-shadow: 0 2px 12px #000; }
+  #controls { position: fixed; z-index: 5; top: 12px; right: 12px; display: flex; gap: 7px; }
+  button, label.btn { border: 1px solid rgba(255,190,220,.45); border-radius: 999px; padding: 8px 12px; background: rgba(30,12,24,.78); color: #ffe5f0; font: 12px system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(8px); }
+  #hint { position: fixed; z-index: 6; bottom: 45px; left: 0; right: 0; text-align: center; color: #f8cadd; font: 12px system-ui, sans-serif; pointer-events: none; }
+  @keyframes photo-arrive { to { opacity: 1; transform: scale(1); } }
+  @keyframes fade-in { to { opacity: 1; } }
+  @media (max-width: 600px) {
+    #scene { padding: 70px 10px 65px; }
+    #photo-wrap { max-width: 84vw; max-height: 70svh; }
+    #portrait { max-height: 70svh; border-radius: 11px; }
+    #controls { top: auto; bottom: 48px; right: 10px; }
+    #caption { bottom: 13px; }
+    #hint { bottom: 78px; }
+  }
 </style>
 </head>
 <body>
-<div id="ui">
-  <label class="btn">📷 Choose a photo<input id="file" type="file" accept="image/*" hidden></label>
+<div id="topline">Every version of “I love you” leads back to you 🤍</div>
+<div id="controls">
+  <label class="btn">📷 Change photo<input id="file" type="file" accept="image/*" hidden></label>
   <button id="save">Save PNG</button>
 </div>
-<div id="hint">A little love, written just for you…</div>
-<canvas id="stage"></canvas>
-<div id="credit">made by @arpita_techai</div>
+<main id="scene">
+  <canvas id="words"></canvas>
+  <div id="photo-wrap"><img id="portrait" src="./portrait.webp" alt="Love letter portrait"></div>
+</main>
+<div id="caption">A thousand words around you. Not one of them says enough. ♡</div>
+<div id="hint">The photo appears first; the love words gather around it.</div>
 <script>
-// A portrait written only with "I love you" in 12 languages.
-// Each word takes the brightness of the photo under it (black & white).
-// Move the mouse: the words under it take the photo's colour and float.
-// by @arpita_techai — a simple starter version, change anything you like.
-
-const WORDS = ['I love you', 'मैं तुमसे प्यार करती हूँ', 'আমি তোমাকে ভালোবাসি', 'Je t\'aime', 'Te amo', 'Ti amo',
+const WORDS = ['I love you', 'मैं तुमसे प्यार करती हूँ', 'আমি তোমাকে ভালোবাসি', 'Je t’aime', 'Te amo', 'Ti amo',
                'Ich liebe dich', '사랑해', '愛してる', 'Seni seviyorum', 'Eu te amo', 'Я тебя люблю'];
-const FONT_PX = 9;          // text size: smaller = more detail (and slower)
-const LINE = 11;            // distance between rows
-const HOVER = 70;           // radius of the colour brush, in pixels
+const canvas = document.getElementById('words');
+const ctx = canvas.getContext('2d');
+const photo = document.getElementById('portrait');
+let particles = [], width = 0, height = 0, start = performance.now();
 
-const cv = document.getElementById('stage'), ctx = cv.getContext('2d');
-const src = document.createElement('canvas'), sx = src.getContext('2d', { willReadFrequently: true });
-let words = [], pixels = null, W = 0, H = 0, mouse = { x: -999, y: -999 };
-
-function layout(img) {
-  // Crop in toward the face and upper body so the portrait is easier to recognise.
-  const crop = { x: img.width * 0.077, y: img.height * 0.135,
-                 w: img.width * 0.845, h: img.height * 0.74 };
-  const maxH = Math.min(window.innerHeight - 24, 900);
-  const maxW = Math.max(280, window.innerWidth - 24);
-  const scale = Math.min(maxH / crop.h, maxW / crop.w);
-  W = Math.round(crop.w * scale);
-  H = Math.round(crop.h * scale);
-  cv.width = W; cv.height = H; src.width = W; src.height = H;
-  sx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
-  pixels = sx.getImageData(0, 0, W, H).data;
-  ctx.font = `600 ${FONT_PX}px serif`; ctx.textBaseline = 'middle';
-  // fill the canvas with rows of words
-  words = [];
-  for (let y = LINE / 2; y < H; y += LINE) {
-    let x = -Math.random() * 40;
-    while (x < W) {
-      const text = WORDS[Math.floor(Math.random() * WORDS.length)];
-      const w = ctx.measureText(text).width;
-      const cx = Math.min(W - 1, Math.max(0, Math.round(x + w / 2))), cy = Math.round(y);
-      const i = (cy * W + cx) * 4;
-      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-      words.push({ text, x, y, w, r, g, b, lum: (0.299 * r + 0.587 * g + 0.114 * b) / 255, seed: Math.random() * 10 });
-      x += w + 4;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = window.innerWidth; height = window.innerHeight;
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  makeWords();
+}
+function photoRect() {
+  const r = photo.getBoundingClientRect();
+  return {left:r.left-18, right:r.right+18, top:r.top-18, bottom:r.bottom+18};
+}
+function makeWords() {
+  particles = [];
+  ctx.font = '600 12px Georgia, serif';
+  const rect = photoRect();
+  // Scatter short love phrases around the outside of the photo, never over her face or body.
+  for (let y = 8; y < height - 8; y += 19) {
+    let x = 8 + Math.random() * 20;
+    while (x < width - 8) {
+      const word = WORDS[Math.floor(Math.random() * WORDS.length)];
+      const w = ctx.measureText(word).width;
+      const cx = x + w / 2;
+      if (!(cx > rect.left && cx < rect.right && y > rect.top && y < rect.bottom)) {
+        particles.push({word, x, y, w, phase:Math.random()*Math.PI*2, speed:.35+Math.random()*.65, alpha:.35+Math.random()*.55});
+      }
+      x += w + 10 + Math.random()*18;
     }
   }
-  document.getElementById('hint').style.display = 'none';
 }
-
-function draw(t) {
-  ctx.fillStyle = '#050307'; ctx.fillRect(0, 0, W, H);
-  // A faint photo layer keeps facial features recognisable beneath the love words.
-  if (pixels) {
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    ctx.drawImage(src, 0, 0, W, H);
-    ctx.restore();
+function draw(now) {
+  ctx.clearRect(0,0,width,height);
+  const elapsed = now - start;
+  // Photo appears first; words softly fade in afterwards.
+  const reveal = Math.max(0, Math.min(1, (elapsed - 950) / 1200));
+  for (const p of particles) {
+    const float = Math.sin(now/1300*p.speed + p.phase)*2.2;
+    ctx.globalAlpha = reveal * p.alpha;
+    ctx.fillStyle = '#ffe0ed';
+    ctx.font = '600 12px Georgia, serif';
+    ctx.shadowColor = 'rgba(255,130,185,.5)';
+    ctx.shadowBlur = 5;
+    ctx.fillText(p.word, p.x, p.y + float);
   }
-  ctx.font = `600 ${FONT_PX}px serif`;
-  for (const wd of words) {
-    const dx = wd.x + wd.w / 2 - mouse.x, dy = wd.y - mouse.y;
-    const near = Math.exp(-(dx * dx + dy * dy) / (HOVER * HOVER));      // 1 under the mouse, 0 far away
-    const grey = Math.round(105 + 150 * Math.pow(wd.lum, 0.72));
-    const r = Math.round(grey + (wd.r - grey) * near), g = Math.round(grey + (wd.g - grey) * near), b = Math.round(grey + (wd.b - grey) * near);
-    const lift = near * 6 * Math.sin(t / 400 + wd.seed);                   // the floating
-    ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
-    ctx.fillText(wd.text, wd.x, wd.y - lift);
-  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
   requestAnimationFrame(draw);
 }
-
-document.getElementById('file').onchange = (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  const img = new Image(); img.onload = () => layout(img); img.src = URL.createObjectURL(f);
-};
-cv.addEventListener('mousemove', (e) => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
-cv.addEventListener('mouseleave', () => { mouse.x = mouse.y = -999; });
-cv.addEventListener('touchmove', (e) => {
-  const touch = e.touches[0], r = cv.getBoundingClientRect();
-  mouse.x = touch.clientX - r.left; mouse.y = touch.clientY - r.top;
-}, { passive: true });
-cv.addEventListener('touchend', () => { mouse.x = mouse.y = -999; });
-
-document.getElementById('save').onclick = () => { const a = document.createElement('a'); a.download = 'love-letter-portrait.png'; a.href = cv.toDataURL(); a.click(); };
-// Automatically load the included photo when the page opens.
-const portrait = new Image();
-portrait.onload = () => layout(portrait);
-portrait.onerror = () => {
-  document.getElementById('hint').textContent =
-    'Could not load portrait.webp. Keep it beside index.html.';
-};
-portrait.src = './portrait.webp';
-
+photo.onload = () => { resize(); };
+photo.onerror = () => { document.getElementById('hint').textContent = 'Could not load portrait.webp — keep it beside index.html.'; };
+window.addEventListener('resize', resize);
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  photo.onload = () => { resize(); URL.revokeObjectURL(url); };
+  photo.src = url;
+});
+document.getElementById('save').addEventListener('click', () => {
+  const out = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  out.width = Math.round(width*dpr); out.height = Math.round(height*dpr);
+  const o = out.getContext('2d'); o.scale(dpr,dpr);
+  o.fillStyle = '#08050a'; o.fillRect(0,0,width,height);
+  const r = photo.getBoundingClientRect();
+  // Export the fully visible photo as the focal point.
+  o.drawImage(photo, r.left, r.top, r.width, r.height);
+  o.fillStyle = '#ffe0ed'; o.font = '600 12px Georgia, serif';
+  for (const p of particles) o.fillText(p.word,p.x,p.y);
+  const a = document.createElement('a'); a.download='love-letter-portrait.png'; a.href=out.toDataURL('image/png'); a.click();
+});
 requestAnimationFrame(draw);
 </script>
 </body>
